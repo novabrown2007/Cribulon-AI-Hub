@@ -1,0 +1,250 @@
+
+# ============================================================
+# CRIBULON AI HUB - GIT IGNORE
+# ============================================================
+
+
+# ------------------------------------------------------------
+# PYTHON
+# ------------------------------------------------------------
+
+__pycache__/
+*.py[cod]
+*$py.class
+
+*.pyd
+*.so
+*.egg
+*.egg-info/
+.eggs/
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+nosetests.xml
+
+
+# ------------------------------------------------------------
+# VIRTUAL ENVIRONMENTS
+# ------------------------------------------------------------
+
+.venv/
+.venv-*/
+venv/
+env/
+ENV/
+
+virtualenv/
+.python-version
+
+
+# ------------------------------------------------------------
+# ENVIRONMENT VARIABLES AND SECRETS
+# ------------------------------------------------------------
+
+.env
+.env.*
+!.env.example
+!.env.template
+
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+secrets/
+credentials/
+private_keys/
+
+# Never commit generated encryption keys or credential vaults
+credentials.vault
+credentials.enc
+*.vault
+*.secret
+
+
+# ------------------------------------------------------------
+# PYCHARM / JETBRAINS
+# ------------------------------------------------------------
+
+.idea/
+
+# ------------------------------------------------------------
+# VISUAL STUDIO CODE
+# ------------------------------------------------------------
+
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+
+
+# ------------------------------------------------------------
+# DATABASES
+# ------------------------------------------------------------
+
+*.db
+*.sqlite
+*.sqlite3
+
+*.db-journal
+*.sqlite-journal
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm
+
+# Local database storage
+data/
+databases/
+database_backups/
+
+
+# ------------------------------------------------------------
+# LOGS
+# ------------------------------------------------------------
+
+*.log
+logs/
+log/
+
+# Rotated logs
+*.log.*
+*.log.[0-9]*
+
+
+# ------------------------------------------------------------
+# TESTING INFRASTRUCTURE
+# ------------------------------------------------------------
+
+.pytest_cache/
+test-results/
+test-results.xml
+test-reports/
+test-reports/
+
+# Temporary test databases and environments
+cribulon_tests_*/
+cribulon_ci_*/
+tmp_test_*/
+temp_test_*/
+
+# Test-generated temporary files
+*.test.tmp
+*.testing.tmp
+
+
+# ------------------------------------------------------------
+# GENERATED RELEASE DELIVERABLES
+# ------------------------------------------------------------
+
+deliverables/
+releases/
+release_packages/
+
+# Generated archives
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+
+
+# ------------------------------------------------------------
+# BUILD AND DISTRIBUTION
+# ------------------------------------------------------------
+
+build/
+dist/
+target/
+pip-wheel-metadata/
+
+wheels/
+*.whl
+
+
+# ------------------------------------------------------------
+# NODE / FRONTEND (IF INTRODUCED LATER)
+# ------------------------------------------------------------
+
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+.next/
+.nuxt/
+.svelte-kit/
+.cache/
+
+
+# ------------------------------------------------------------
+# OPERATING SYSTEM FILES
+# ------------------------------------------------------------
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+*~
+.directory
+
+
+# ------------------------------------------------------------
+# EDITOR TEMPORARY FILES
+# ------------------------------------------------------------
+
+*.swp
+*.swo
+*.tmp
+*.bak
+*.orig
+*.old
+*.temp
+
+# Backup files
+*~
+*.backup
+
+
+# ------------------------------------------------------------
+# APPLICATION RUNTIME DATA
+# ------------------------------------------------------------
+
+runtime/
+runtime_data/
+cache/
+.cache/
+
+# Temporary exports
+exports/temp/
+imports/temp/
+
+
+# ------------------------------------------------------------
+# LOCAL CONFIGURATION
+# ------------------------------------------------------------
+
+local_settings.py
+config.local.py
+settings.local.json
