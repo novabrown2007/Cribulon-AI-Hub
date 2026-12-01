@@ -78,16 +78,6 @@ credentials.enc
 
 .idea/
 
-# ------------------------------------------------------------
-# VISUAL STUDIO CODE
-# ------------------------------------------------------------
-
-.vscode/*
-!.vscode/extensions.json
-!.vscode/settings.json
-!.vscode/launch.json
-!.vscode/tasks.json
-
 
 # ------------------------------------------------------------
 # DATABASES
@@ -174,21 +164,6 @@ wheels/
 
 
 # ------------------------------------------------------------
-# NODE / FRONTEND (IF INTRODUCED LATER)
-# ------------------------------------------------------------
-
-node_modules/
-npm-debug.log*
-yarn-debug.log*
-pnpm-debug.log*
-
-.next/
-.nuxt/
-.svelte-kit/
-.cache/
-
-
-# ------------------------------------------------------------
 # OPERATING SYSTEM FILES
 # ------------------------------------------------------------
 
@@ -198,16 +173,6 @@ Thumbs.db:encryptable
 ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
-
-# macOS
-.DS_Store
-.AppleDouble
-.LSOverride
-._*
-
-# Linux
-*~
-.directory
 
 
 # ------------------------------------------------------------
