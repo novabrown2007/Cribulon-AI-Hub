@@ -1,4 +1,3 @@
-
 name: Cribulon AI Hub - Continuous Testing
 
 on:
@@ -55,21 +54,24 @@ jobs:
       - name: Discover and Test Services
         shell: bash
         run: |
-          set -u
+          set -uo pipefail
 
           failed=0
           discovered=0
 
           echo "========================================"
-          echo "DISCOVERING SERVICES"
+          echo "DISCOVERING LEAF SERVICES"
           echo "========================================"
 
+          # Discover directories containing actual test files.
+          # This avoids matching group-level __init__.py files.
           mapfile -t packages < <(
-            find services -mindepth 2 -maxdepth 2 \
-              -type f -name "__init__.py" \
+            find services \
+              -type f \
+              -name "*Tests.py" \
               -not -path "*/__pycache__/*" \
-              | sort \
-              | xargs -r -n 1 dirname
+              -printf '%h\n' \
+              | sort -u
           )
 
           for package in "${packages[@]}"; do
@@ -79,12 +81,6 @@ jobs:
             echo "----------------------------------------"
             echo "SERVICE: $package"
             echo "----------------------------------------"
-
-            if ! find "$package" -type f -name "*Tests.py" | grep -q .; then
-              echo "FAILED: No test files found."
-              failed=$((failed + 1))
-              continue
-            fi
 
             if .venv-ci/bin/python -m unittest discover \
               -s "$package" \
@@ -99,17 +95,27 @@ jobs:
           done
 
           echo ""
-          echo "Services discovered: $discovered"
-          echo "Services failed: $failed"
+          echo "========================================"
+          echo "SERVICE TEST SUMMARY"
+          echo "========================================"
+          echo "Leaf services discovered: $discovered"
+          echo "Leaf services failed: $failed"
 
-          if [ "$discovered" -eq 0 ] || [ "$failed" -gt 0 ]; then
+          if [ "$discovered" -eq 0 ]; then
+            echo "ERROR: No service test packages were discovered."
             exit 1
           fi
+
+          if [ "$failed" -gt 0 ]; then
+            exit 1
+          fi
+
+          echo "All discovered service packages passed."
 
       - name: Discover and Test Modules
         shell: bash
         run: |
-          set -u
+          set -uo pipefail
 
           failed=0
           discovered=0
@@ -120,11 +126,12 @@ jobs:
 
           if [ -d "modules" ]; then
             mapfile -t packages < <(
-              find modules -mindepth 2 -maxdepth 2 \
-                -type f -name "__init__.py" \
+              find modules \
+                -type f \
+                -name "*Tests.py" \
                 -not -path "*/__pycache__/*" \
-                | sort \
-                | xargs -r -n 1 dirname
+                -printf '%h\n' \
+                | sort -u
             )
           else
             packages=()
@@ -138,12 +145,6 @@ jobs:
             echo "MODULE: $package"
             echo "----------------------------------------"
 
-            if ! find "$package" -type f -name "*Tests.py" | grep -q .; then
-              echo "FAILED: No test files found."
-              failed=$((failed + 1))
-              continue
-            fi
-
             if .venv-ci/bin/python -m unittest discover \
               -s "$package" \
               -t . \
@@ -157,12 +158,17 @@ jobs:
           done
 
           echo ""
+          echo "========================================"
+          echo "MODULE TEST SUMMARY"
+          echo "========================================"
           echo "Modules discovered: $discovered"
           echo "Modules failed: $failed"
 
           if [ "$failed" -gt 0 ]; then
             exit 1
           fi
+
+          echo "All discovered module packages passed."
 
       - name: Clean Up Test Environment
         if: always()
