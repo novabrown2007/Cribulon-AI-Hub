@@ -1,10 +1,15 @@
 
-name: Cribulon AI Hub Tests
+name: Cribulon AI Hub - Continuous Testing
 
 on:
   push:
     branches:
       - "**"
+
+  pull_request:
+    branches:
+      - "**"
+
   workflow_dispatch:
 
 permissions:
@@ -12,8 +17,7 @@ permissions:
 
 jobs:
   test:
-    name: Run Project Tests
-
+    name: Discover and Test All Packages
     runs-on: ubuntu-latest
 
     steps:
@@ -24,13 +28,144 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
 
-      - name: Install Dependencies
+      - name: Create Virtual Environment
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m venv .venv-ci
 
-      - name: Run All Project Tests
+      - name: Install Python Libraries
         run: |
-          python MainTests.py
+          .venv-ci/bin/python -m pip install --upgrade pip
+
+      - name: Load Project Dependencies
+        run: |
+          .venv-ci/bin/python -m pip install -r requirements.txt
+
+      - name: Prepare Temporary Test Environment
+        run: |
+          mkdir -p "$RUNNER_TEMP/cribulon-tests"
+          echo "TMPDIR=$RUNNER_TEMP/cribulon-tests" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP/cribulon-tests" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP/cribulon-tests" >> "$GITHUB_ENV"
+
+      - name: Test Testing Infrastructure
+        run: |
+          .venv-ci/bin/python -m testing.TestingTests
+
+      - name: Discover and Test Services
+        shell: bash
+        run: |
+          set -u
+
+          failed=0
+          discovered=0
+
+          echo "========================================"
+          echo "DISCOVERING SERVICES"
+          echo "========================================"
+
+          mapfile -t packages < <(
+            find services -mindepth 2 -maxdepth 2 \
+              -type f -name "__init__.py" \
+              -not -path "*/__pycache__/*" \
+              | sort \
+              | xargs -r -n 1 dirname
+          )
+
+          for package in "${packages[@]}"; do
+            discovered=$((discovered + 1))
+
+            echo ""
+            echo "----------------------------------------"
+            echo "SERVICE: $package"
+            echo "----------------------------------------"
+
+            if ! find "$package" -type f -name "*Tests.py" | grep -q .; then
+              echo "FAILED: No test files found."
+              failed=$((failed + 1))
+              continue
+            fi
+
+            if .venv-ci/bin/python -m unittest discover \
+              -s "$package" \
+              -t . \
+              -p "*Tests.py" \
+              -v; then
+              echo "PASSED: $package"
+            else
+              echo "FAILED: $package"
+              failed=$((failed + 1))
+            fi
+          done
+
+          echo ""
+          echo "Services discovered: $discovered"
+          echo "Services failed: $failed"
+
+          if [ "$discovered" -eq 0 ] || [ "$failed" -gt 0 ]; then
+            exit 1
+          fi
+
+      - name: Discover and Test Modules
+        shell: bash
+        run: |
+          set -u
+
+          failed=0
+          discovered=0
+
+          echo "========================================"
+          echo "DISCOVERING MODULES"
+          echo "========================================"
+
+          if [ -d "modules" ]; then
+            mapfile -t packages < <(
+              find modules -mindepth 2 -maxdepth 2 \
+                -type f -name "__init__.py" \
+                -not -path "*/__pycache__/*" \
+                | sort \
+                | xargs -r -n 1 dirname
+            )
+          else
+            packages=()
+          fi
+
+          for package in "${packages[@]}"; do
+            discovered=$((discovered + 1))
+
+            echo ""
+            echo "----------------------------------------"
+            echo "MODULE: $package"
+            echo "----------------------------------------"
+
+            if ! find "$package" -type f -name "*Tests.py" | grep -q .; then
+              echo "FAILED: No test files found."
+              failed=$((failed + 1))
+              continue
+            fi
+
+            if .venv-ci/bin/python -m unittest discover \
+              -s "$package" \
+              -t . \
+              -p "*Tests.py" \
+              -v; then
+              echo "PASSED: $package"
+            else
+              echo "FAILED: $package"
+              failed=$((failed + 1))
+            fi
+          done
+
+          echo ""
+          echo "Modules discovered: $discovered"
+          echo "Modules failed: $failed"
+
+          if [ "$failed" -gt 0 ]; then
+            exit 1
+          fi
+
+      - name: Clean Up Test Environment
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/cribulon-tests"
+          rm -rf .venv-ci

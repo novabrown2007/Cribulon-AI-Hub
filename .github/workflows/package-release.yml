@@ -1,0 +1,245 @@
+
+name: Cribulon AI Hub - Package Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Test and Package Successful Services and Modules
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set Up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Create Virtual Environment
+        run: |
+          python -m venv .venv-ci
+
+      - name: Install Python Libraries
+        run: |
+          .venv-ci/bin/python -m pip install --upgrade pip
+
+      - name: Load Project Dependencies
+        run: |
+          .venv-ci/bin/python -m pip install -r requirements.txt
+
+      - name: Prepare Temporary Test Environment
+        run: |
+          mkdir -p "$RUNNER_TEMP/cribulon-tests"
+          echo "TMPDIR=$RUNNER_TEMP/cribulon-tests" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP/cribulon-tests" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP/cribulon-tests" >> "$GITHUB_ENV"
+
+      - name: Initialize Deliverables
+        run: |
+          rm -rf deliverables
+          mkdir -p deliverables
+
+      - name: Test and Package Successful Services and Modules
+        id: package_tests
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -u
+
+          failed=0
+          discovered=0
+          testing_framework_passed=true
+
+          echo "========================================"
+          echo "TESTING TESTING INFRASTRUCTURE"
+          echo "========================================"
+
+          if .venv-ci/bin/python -m testing.TestingTests; then
+            echo "Testing infrastructure passed."
+          else
+            echo "Testing infrastructure failed."
+            testing_framework_passed=false
+            failed=$((failed + 1))
+          fi
+
+          echo ""
+          echo "========================================"
+          echo "DISCOVERING SERVICES"
+          echo "========================================"
+
+          mapfile -t services < <(
+            find services -mindepth 2 -maxdepth 2 \
+              -type f -name "__init__.py" \
+              -not -path "*/__pycache__/*" \
+              | sort \
+              | xargs -r -n 1 dirname
+          )
+
+          for package in "${services[@]}"; do
+            discovered=$((discovered + 1))
+
+            category=$(basename "$(dirname "$package")")
+
+            case "$category" in
+              core_infrastructure)
+                category="core"
+                ;;
+              universal_data_management)
+                category="data"
+                ;;
+              productivity)
+                category="productivity"
+                ;;
+              communications)
+                category="communications"
+                ;;
+              social_media)
+                category="social_media"
+                ;;
+              ai_automation)
+                category="ai_automation"
+                ;;
+              platform_operations)
+                category="platform_operations"
+                ;;
+            esac
+
+            echo ""
+            echo "----------------------------------------"
+            echo "SERVICE: $package"
+            echo "CATEGORY: $category"
+            echo "----------------------------------------"
+
+            if ! find "$package" -type f -name "*Tests.py" | grep -q .; then
+              echo "FAILED: No test files found."
+              failed=$((failed + 1))
+              continue
+            fi
+
+            if .venv-ci/bin/python -m unittest discover \
+              -s "$package" \
+              -t . \
+              -p "*Tests.py" \
+              -v; then
+
+              echo "PASSED: $package"
+
+              if [ "$testing_framework_passed" = true ]; then
+                mkdir -p "deliverables/$category"
+
+                archive="deliverables/$category/$(basename "$package").zip"
+
+                zip -qr "$archive" "$package"
+
+                echo "PACKAGED: $archive"
+              else
+                echo "NOT PACKAGED: Testing infrastructure failed."
+              fi
+
+            else
+              echo "FAILED: $package"
+              failed=$((failed + 1))
+            fi
+          done
+
+          echo ""
+          echo "========================================"
+          echo "DISCOVERING MODULES"
+          echo "========================================"
+
+          if [ -d "modules" ]; then
+            mapfile -t modules < <(
+              find modules -mindepth 2 -maxdepth 2 \
+                -type f -name "__init__.py" \
+                -not -path "*/__pycache__/*" \
+                | sort \
+                | xargs -r -n 1 dirname
+            )
+          else
+            modules=()
+          fi
+
+          for package in "${modules[@]}"; do
+            discovered=$((discovered + 1))
+
+            echo ""
+            echo "----------------------------------------"
+            echo "MODULE: $package"
+            echo "----------------------------------------"
+
+            if ! find "$package" -type f -name "*Tests.py" | grep -q .; then
+              echo "FAILED: No test files found."
+              failed=$((failed + 1))
+              continue
+            fi
+
+            if .venv-ci/bin/python -m unittest discover \
+              -s "$package" \
+              -t . \
+              -p "*Tests.py" \
+              -v; then
+
+              echo "PASSED: $package"
+
+              if [ "$testing_framework_passed" = true ]; then
+                mkdir -p "deliverables/modules"
+
+                archive="deliverables/modules/$(basename "$package").zip"
+
+                zip -qr "$archive" "$package"
+
+                echo "PACKAGED: $archive"
+              else
+                echo "NOT PACKAGED: Testing infrastructure failed."
+              fi
+
+            else
+              echo "FAILED: $package"
+              failed=$((failed + 1))
+            fi
+          done
+
+          echo ""
+          echo "========================================"
+          echo "RELEASE SUMMARY"
+          echo "========================================"
+
+          echo "Packages discovered: $discovered"
+          echo "Failures: $failed"
+
+          echo ""
+          echo "GENERATED DELIVERABLES"
+
+          find deliverables -type f -name "*.zip" | sort
+
+          if [ "$discovered" -eq 0 ] || [ "$failed" -gt 0 ]; then
+            exit 1
+          fi
+
+      - name: Upload Package Deliverables
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cribulon-reusable-packages
+          path: deliverables/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Report Release Result
+        if: always() && steps.package_tests.outcome == 'failure'
+        run: |
+          echo "Release completed with one or more test failures."
+          echo "Only successfully tested packages were included."
+          exit 1
+
+      - name: Clean Up Test Environment
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/cribulon-tests"
+          rm -rf .venv-ci
