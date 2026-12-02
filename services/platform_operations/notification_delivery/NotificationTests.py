@@ -1,9 +1,9 @@
-
 import unittest
-import tempfile
 
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
+
+from testing.execution.TestCase import TestCase
 
 from services.universal_data_management.database_service import (
     DatabaseService,
@@ -23,15 +23,21 @@ from .NotificationExceptions import (
 )
 
 
-class NotificationTests(unittest.TestCase):
+class NotificationTests(TestCase):
 
     def setUp(self):
-        self.temp_directory = tempfile.TemporaryDirectory()
-        database_path = Path(self.temp_directory.name) / "test.db"
+        super().setUp()
 
-        self.database = DatabaseService(database_path)
+        database_directory = Path(
+            self.create_temporary_directory("notification_database")
+        )
+
+        self.database = DatabaseService(
+            database_directory / "test.db"
+        )
+        self.addCleanup(self.database.close)
+
         self.manager = DatabaseManager(self.database)
-
         self.scheduler = SchedulingService(self.manager)
 
         self.notifications = NotificationService(
@@ -45,10 +51,6 @@ class NotificationTests(unittest.TestCase):
             "test",
             self.delivery_callback
         )
-
-    def tearDown(self):
-        self.database.close()
-        self.temp_directory.cleanup()
 
     def delivery_callback(self, title, message):
         self.delivered_notifications.append({
@@ -67,18 +69,23 @@ class NotificationTests(unittest.TestCase):
         )
 
     # --------------------------------------------------
-    # Notification Creation Tests
+    # NOTIFICATION CREATION TESTS
     # --------------------------------------------------
 
     def test_create_notification(self):
         notification_id = self.make_notification()
-
         notification = self.notifications.get_notification(
             notification_id
         )
 
-        self.assertEqual(notification["title"], "Test Notification")
-        self.assertEqual(notification["message"], "This is a test message.")
+        self.assertEqual(
+            notification["title"],
+            "Test Notification"
+        )
+        self.assertEqual(
+            notification["message"],
+            "This is a test message."
+        )
         self.assertEqual(notification["priority"], "normal")
         self.assertEqual(notification["channel"], "test")
         self.assertEqual(notification["status"], "pending")
@@ -89,11 +96,9 @@ class NotificationTests(unittest.TestCase):
             "Internal Notification",
             "No delivery channel required."
         )
-
         notification = self.notifications.get_notification(
             notification_id
         )
-
         self.assertIsNone(notification["channel"])
 
     def test_create_notification_with_priority(self):
@@ -102,11 +107,9 @@ class NotificationTests(unittest.TestCase):
             "Important message.",
             priority="urgent"
         )
-
         notification = self.notifications.get_notification(
             notification_id
         )
-
         self.assertEqual(notification["priority"], "urgent")
 
     def test_create_notification_with_invalid_title(self):
@@ -140,7 +143,7 @@ class NotificationTests(unittest.TestCase):
             )
 
     # --------------------------------------------------
-    # Channel Registration Tests
+    # CHANNEL REGISTRATION TESTS
     # --------------------------------------------------
 
     def test_register_channel(self):
@@ -148,7 +151,6 @@ class NotificationTests(unittest.TestCase):
             "secondary",
             self.delivery_callback
         )
-
         self.assertTrue(result)
         self.assertIn(
             "secondary",
@@ -178,7 +180,6 @@ class NotificationTests(unittest.TestCase):
 
     def test_unregister_channel(self):
         self.notifications.unregister_channel("test")
-
         self.assertNotIn(
             "test",
             self.notifications.get_registered_channels()
@@ -189,16 +190,14 @@ class NotificationTests(unittest.TestCase):
             self.notifications.unregister_channel("missing")
 
     # --------------------------------------------------
-    # Notification Retrieval Tests
+    # NOTIFICATION RETRIEVAL TESTS
     # --------------------------------------------------
 
     def test_get_notification(self):
         notification_id = self.make_notification()
-
         notification = self.notifications.get_notification(
             notification_id
         )
-
         self.assertEqual(notification["id"], notification_id)
 
     def test_get_missing_notification(self):
@@ -208,21 +207,17 @@ class NotificationTests(unittest.TestCase):
     def test_get_notifications(self):
         self.make_notification()
         self.make_notification()
-
         notifications = self.notifications.get_notifications()
-
         self.assertEqual(len(notifications), 2)
 
     def test_get_unread_notifications(self):
         first_id = self.make_notification()
         self.make_notification()
-
         self.notifications.mark_as_read(first_id)
 
         unread = self.notifications.get_notifications(
             unread_only=True
         )
-
         self.assertEqual(len(unread), 1)
 
     def test_notifications_sorted_by_priority(self):
@@ -231,7 +226,6 @@ class NotificationTests(unittest.TestCase):
             "Low priority",
             priority="low"
         )
-
         self.notifications.create_notification(
             "Urgent",
             "Urgent priority",
@@ -239,55 +233,47 @@ class NotificationTests(unittest.TestCase):
         )
 
         notifications = self.notifications.get_notifications()
-
         self.assertEqual(notifications[0]["title"], "Urgent")
 
     # --------------------------------------------------
-    # Read / Unread Tests
+    # READ / UNREAD TESTS
     # --------------------------------------------------
 
     def test_mark_as_read(self):
         notification_id = self.make_notification()
-
         self.notifications.mark_as_read(notification_id)
 
         notification = self.notifications.get_notification(
             notification_id
         )
-
         self.assertEqual(notification["is_read"], 1)
 
     def test_mark_as_unread(self):
         notification_id = self.make_notification()
-
         self.notifications.mark_as_read(notification_id)
         self.notifications.mark_as_unread(notification_id)
 
         notification = self.notifications.get_notification(
             notification_id
         )
-
         self.assertEqual(notification["is_read"], 0)
 
     def test_read_notification_remains_stored(self):
         notification_id = self.make_notification()
-
         self.notifications.mark_as_read(notification_id)
 
         notification = self.notifications.get_notification(
             notification_id
         )
-
         self.assertIsNotNone(notification)
         self.assertEqual(notification["is_read"], 1)
 
     # --------------------------------------------------
-    # Deletion Tests
+    # DELETION TESTS
     # --------------------------------------------------
 
     def test_delete_notification(self):
         notification_id = self.make_notification()
-
         self.notifications.delete_notification(notification_id)
 
         with self.assertRaises(NotificationNotFoundError):
@@ -298,12 +284,11 @@ class NotificationTests(unittest.TestCase):
             self.notifications.delete_notification(9999)
 
     # --------------------------------------------------
-    # Delivery Tests
+    # DELIVERY TESTS
     # --------------------------------------------------
 
     def test_deliver_notification(self):
         notification_id = self.make_notification()
-
         result = self.notifications.deliver_notification(
             notification_id
         )
@@ -352,7 +337,7 @@ class NotificationTests(unittest.TestCase):
             self.notifications.deliver_notification(notification_id)
 
     # --------------------------------------------------
-    # Scheduling Integration Tests
+    # SCHEDULING INTEGRATION TESTS
     # --------------------------------------------------
 
     def test_schedule_notification(self):
@@ -369,7 +354,10 @@ class NotificationTests(unittest.TestCase):
 
         self.assertIsNotNone(job_id)
         self.assertEqual(notification["status"], "scheduled")
-        self.assertEqual(notification["scheduled_job_id"], job_id)
+        self.assertEqual(
+            notification["scheduled_job_id"],
+            job_id
+        )
 
     def test_schedule_without_scheduler(self):
         service = NotificationService(self.manager)
@@ -419,20 +407,6 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual(results[0]["status"], "completed")
         self.assertEqual(notification["status"], "delivered")
         self.assertEqual(len(self.delivered_notifications), 1)
-
-    # --------------------------------------------------
-    # Test Runner
-    # --------------------------------------------------
-
-    @staticmethod
-    def run_tests():
-        suite = unittest.TestLoader().loadTestsFromTestCase(
-            NotificationTests
-        )
-
-        runner = unittest.TextTestRunner(verbosity=2)
-
-        return runner.run(suite)
 
 
 if __name__ == "__main__":

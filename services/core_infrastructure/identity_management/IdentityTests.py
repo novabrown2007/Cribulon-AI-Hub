@@ -1,10 +1,12 @@
+# services/core_infrastructure/identity_management/IdentityTests.py
 
 import os
-import tempfile
 import unittest
 
 from pathlib import Path
 from unittest.mock import patch
+
+from testing.execution.TestCase import TestCase
 
 from services.universal_data_management.database_service import (
     DatabaseService,
@@ -14,9 +16,7 @@ from services.universal_data_management.database_service import (
 from .IdentityService import IdentityService
 from .IdentityManager import IdentityManager
 from .IdentityCLI import IdentityCLI
-
 from .storage.CredentialStore import CredentialStore
-
 from .security.KeyProvider import KeyProvider
 from .security.EncryptionProvider import EncryptionProvider
 
@@ -31,45 +31,41 @@ from .IdentityExceptions import (
 )
 
 
-class IdentityTests(unittest.TestCase):
+class IdentityTests(TestCase):
 
     def setUp(self):
-        self.temporary_directory = tempfile.TemporaryDirectory()
+        super().setUp()
 
-        self.directory = Path(
-            self.temporary_directory.name
+        database_directory = Path(
+            self.create_temporary_directory("identity_database")
         )
-
-        database_path = self.directory / "test.db"
-        vault_path = self.directory / "credentials.vault"
+        vault_directory = Path(
+            self.create_temporary_directory("identity_vault")
+        )
 
         self.database = DatabaseService(
-            database_path=str(database_path)
+            database_directory / "test.db"
         )
+        self.addCleanup(self.database.close)
 
-        self.database_manager = DatabaseManager(
-            self.database
-        )
+        self.database_manager = DatabaseManager(self.database)
 
         self.key = KeyProvider.generate_key()
 
-        self.environment = patch.dict(
+        self.key_environment = patch.dict(
             os.environ,
             {"TEST_CREDENTIALS_KEY": self.key}
         )
+        self.key_environment.start()
+        self.addCleanup(self.key_environment.stop)
 
-        self.environment.start()
-
-        self.key_provider = KeyProvider(
-            "TEST_CREDENTIALS_KEY"
-        )
-
+        self.key_provider = KeyProvider("TEST_CREDENTIALS_KEY")
         self.encryption_provider = EncryptionProvider(
             self.key_provider
         )
 
         self.credential_store = CredentialStore(
-            vault_path,
+            vault_directory / "credentials.vault",
             self.encryption_provider
         )
 
@@ -77,95 +73,59 @@ class IdentityTests(unittest.TestCase):
             self.database_manager,
             self.credential_store
         )
-
         self.identity_manager = IdentityManager(
             self.identity_service
         )
 
-    def tearDown(self):
-        self.environment.stop()
-        self.database.close()
-        self.temporary_directory.cleanup()
-
     def test_create_identity(self):
-        identity = self.identity_manager.create_identity(
-            "Nova"
-        )
-
+        identity = self.identity_manager.create_identity("Nova")
         self.assertEqual(identity["display_name"], "Nova")
         self.assertTrue(identity["is_active"])
 
     def test_identity_id_is_uuid4(self):
         import uuid
 
-        identity = self.identity_manager.create_identity(
-            "UUID Test"
-        )
-
+        identity = self.identity_manager.create_identity("UUID Test")
         parsed = uuid.UUID(identity["identity_id"])
-
         self.assertEqual(parsed.version, 4)
 
     def test_get_identity(self):
-        identity = self.identity_manager.create_identity(
-            "Test User"
-        )
-
+        identity = self.identity_manager.create_identity("Test User")
         retrieved = self.identity_manager.get_identity(
             identity["identity_id"]
         )
-
         self.assertEqual(
             retrieved["identity_id"],
             identity["identity_id"]
         )
 
     def test_update_identity(self):
-        identity = self.identity_manager.create_identity(
-            "Original"
-        )
-
+        identity = self.identity_manager.create_identity("Original")
         updated = self.identity_manager.update_identity(
             identity["identity_id"],
             display_name="Updated"
         )
-
-        self.assertEqual(
-            updated["display_name"],
-            "Updated"
-        )
+        self.assertEqual(updated["display_name"], "Updated")
 
     def test_deactivate_identity(self):
-        identity = self.identity_manager.create_identity(
-            "Test User"
-        )
-
+        identity = self.identity_manager.create_identity("Test User")
         updated = self.identity_manager.deactivate_identity(
             identity["identity_id"]
         )
-
         self.assertFalse(updated["is_active"])
 
     def test_reactivate_identity(self):
-        identity = self.identity_manager.create_identity(
-            "Test User"
-        )
-
+        identity = self.identity_manager.create_identity("Test User")
         self.identity_manager.deactivate_identity(
             identity["identity_id"]
         )
-
         updated = self.identity_manager.reactivate_identity(
             identity["identity_id"]
         )
-
         self.assertTrue(updated["is_active"])
 
     def test_identity_exists(self):
-        identity = self.identity_manager.create_identity(
-            "Test User"
-        )
-
+        identity = self.identity_manager.create_identity("Test User")
         self.assertTrue(
             self.identity_manager.identity_exists(
                 identity["identity_id"]
@@ -175,23 +135,18 @@ class IdentityTests(unittest.TestCase):
     def test_list_identities(self):
         self.identity_manager.create_identity("First")
         self.identity_manager.create_identity("Second")
-
         identities = self.identity_manager.list_identities()
-
         self.assertEqual(len(identities), 2)
 
     def test_list_active_identities(self):
         first = self.identity_manager.create_identity("First")
         self.identity_manager.create_identity("Second")
-
         self.identity_manager.deactivate_identity(
             first["identity_id"]
         )
-
         identities = self.identity_manager.list_identities(
             include_inactive=False
         )
-
         self.assertEqual(len(identities), 1)
 
     def test_invalid_identity_id(self):
@@ -205,14 +160,8 @@ class IdentityTests(unittest.TestCase):
             )
 
     def test_delete_identity(self):
-        identity = self.identity_manager.create_identity(
-            "Delete Me"
-        )
-
-        self.identity_manager.delete_identity(
-            identity["identity_id"]
-        )
-
+        identity = self.identity_manager.create_identity("Delete Me")
+        self.identity_manager.delete_identity(identity["identity_id"])
         self.assertFalse(
             self.identity_manager.identity_exists(
                 identity["identity_id"]
@@ -223,21 +172,17 @@ class IdentityTests(unittest.TestCase):
         identity = self.identity_manager.create_identity(
             "Credential User"
         )
-
         store = self.identity_manager.get_credential_store()
-
         store.store_credential(
             identity["identity_id"],
             "example-api-key",
             "secret-value",
             credential_type="api_key"
         )
-
         credential = store.retrieve_credential(
             identity["identity_id"],
             "example-api-key"
         )
-
         self.assertEqual(
             credential["credential_value"],
             "secret-value"
@@ -247,26 +192,18 @@ class IdentityTests(unittest.TestCase):
         identity = self.identity_manager.create_identity(
             "Credential User"
         )
-
         store = self.identity_manager.get_credential_store()
-
         store.store_credential(
-            identity["identity_id"],
-            "example",
-            "old-value"
+            identity["identity_id"], "example", "old-value"
         )
-
         store.update_credential(
             identity["identity_id"],
             "example",
             credential_value="new-value"
         )
-
         credential = store.retrieve_credential(
-            identity["identity_id"],
-            "example"
+            identity["identity_id"], "example"
         )
-
         self.assertEqual(
             credential["credential_value"],
             "new-value"
@@ -276,120 +213,71 @@ class IdentityTests(unittest.TestCase):
         identity = self.identity_manager.create_identity(
             "Credential User"
         )
-
         store = self.identity_manager.get_credential_store()
-
         store.store_credential(
-            identity["identity_id"],
-            "example",
-            "secret"
+            identity["identity_id"], "example", "secret"
         )
-
         store.delete_credential(
-            identity["identity_id"],
-            "example"
+            identity["identity_id"], "example"
         )
-
         with self.assertRaises(CredentialNotFoundError):
             store.retrieve_credential(
-                identity["identity_id"],
-                "example"
+                identity["identity_id"], "example"
             )
 
     def test_credential_list_does_not_expose_values(self):
         identity = self.identity_manager.create_identity(
             "Credential User"
         )
-
         store = self.identity_manager.get_credential_store()
-
         store.store_credential(
-            identity["identity_id"],
-            "example",
-            "secret-value"
+            identity["identity_id"], "example", "secret-value"
         )
-
-        credentials = store.list_credentials(
-            identity["identity_id"]
-        )
-
+        credentials = store.list_credentials(identity["identity_id"])
         self.assertEqual(len(credentials), 1)
-        self.assertNotIn(
-            "credential_value",
-            credentials[0]
-        )
+        self.assertNotIn("credential_value", credentials[0])
 
     def test_credential_vault_is_encrypted(self):
         identity = self.identity_manager.create_identity(
             "Credential User"
         )
-
         store = self.identity_manager.get_credential_store()
-
         store.store_credential(
-            identity["identity_id"],
-            "example",
-            "very-secret-value"
+            identity["identity_id"], "example", "very-secret-value"
         )
-
         encrypted_data = store.file_path.read_bytes()
-
-        self.assertNotIn(
-            b"very-secret-value",
-            encrypted_data
-        )
-
+        self.assertNotIn(b"very-secret-value", encrypted_data)
         self.assertTrue(
-            encrypted_data.startswith(
-                CredentialStore.FILE_HEADER
-            )
+            encrypted_data.startswith(CredentialStore.FILE_HEADER)
         )
 
     def test_credential_duplicate_rejected(self):
         identity = self.identity_manager.create_identity(
             "Credential User"
         )
-
         store = self.identity_manager.get_credential_store()
-
         store.store_credential(
-            identity["identity_id"],
-            "example",
-            "first"
+            identity["identity_id"], "example", "first"
         )
-
         with self.assertRaises(CredentialCreationError):
             store.store_credential(
-                identity["identity_id"],
-                "example",
-                "second"
+                identity["identity_id"], "example", "second"
             )
 
     def test_credential_integrity_verification(self):
         identity = self.identity_manager.create_identity(
             "Credential User"
         )
-
         store = self.identity_manager.get_credential_store()
-
         store.store_credential(
-            identity["identity_id"],
-            "example",
-            "secret"
+            identity["identity_id"], "example", "secret"
         )
-
-        encrypted_data = bytearray(
-            store.file_path.read_bytes()
-        )
-
+        encrypted_data = bytearray(store.file_path.read_bytes())
         encrypted_data[-1] ^= 1
-
         store.file_path.write_bytes(encrypted_data)
-
         with self.assertRaises(CredentialIntegrityError):
             store.retrieve_credential(
-                identity["identity_id"],
-                "example"
+                identity["identity_id"], "example"
             )
 
     def test_missing_encryption_key(self):
@@ -398,40 +286,23 @@ class IdentityTests(unittest.TestCase):
                 self.key_provider.get_key()
 
     def test_identity_deletion_removes_credentials(self):
-        identity = self.identity_manager.create_identity(
-            "Delete Me"
-        )
-
+        identity = self.identity_manager.create_identity("Delete Me")
         store = self.identity_manager.get_credential_store()
-
         store.store_credential(
-            identity["identity_id"],
-            "example",
-            "secret"
+            identity["identity_id"], "example", "secret"
         )
-
-        self.identity_manager.delete_identity(
-            identity["identity_id"]
-        )
-
+        self.identity_manager.delete_identity(identity["identity_id"])
         self.assertEqual(
             store.list_credentials(identity["identity_id"]),
             []
         )
 
     def test_identity_service_without_credential_store(self):
-        service = IdentityService(
-            self.database_manager
-        )
-
-        identity = service.create_identity(
-            "Independent Identity"
-        )
-
+        service = IdentityService(self.database_manager)
+        identity = service.create_identity("Independent Identity")
         self.assertIsNotNone(
             service.get_identity(identity["identity_id"])
         )
-
         with self.assertRaises(IdentityConfigurationError):
             service.get_credential_store()
 
@@ -441,7 +312,6 @@ class IdentityTests(unittest.TestCase):
 
     def test_cli_initialization(self):
         cli = IdentityCLI(self.identity_manager)
-
         self.assertIsNotNone(cli)
 
     def test_identity_metadata(self):
@@ -449,7 +319,6 @@ class IdentityTests(unittest.TestCase):
             "Metadata User",
             metadata={"department": "engineering"}
         )
-
         self.assertEqual(
             identity["metadata"]["department"],
             "engineering"

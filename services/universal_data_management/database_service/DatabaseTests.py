@@ -1,8 +1,8 @@
-
 import unittest
-import tempfile
 
 from pathlib import Path
+
+from testing.execution.TestCase import TestCase
 
 from .DatabaseService import DatabaseService
 from .DatabaseManager import DatabaseManager
@@ -13,90 +13,68 @@ from .DatabaseExceptions import (
 )
 
 
-class DatabaseTests(unittest.TestCase):
+class DatabaseTests(TestCase):
 
     def setUp(self):
-        """Create a fresh temporary database for every test."""
+        super().setUp()
 
-        self.temp_directory = tempfile.TemporaryDirectory()
-
-        self.database_path = (
-            Path(self.temp_directory.name) / "test.db"
+        database_directory = Path(
+            self.create_temporary_directory("database_tests")
         )
 
-        self.database_service = DatabaseService(
-            self.database_path
-        )
+        self.database_path = database_directory / "test.db"
+        self.database_service = DatabaseService(self.database_path)
+        self.addCleanup(self.database_service.close)
 
         self.database_manager = DatabaseManager(
             self.database_service
         )
-
-    def tearDown(self):
-        """Close connections and remove temporary files."""
-
-        self.database_service.close()
-        self.temp_directory.cleanup()
 
     # --------------------------------------------------
     # CONNECTION TESTS
     # --------------------------------------------------
 
     def test_connection(self):
-        self.assertTrue(
-            self.database_service.is_connected()
-        )
+        self.assertTrue(self.database_service.is_connected())
 
     def test_reconnection(self):
         self.database_service.close()
-
-        self.assertFalse(
-            self.database_service.is_connected()
-        )
+        self.assertFalse(self.database_service.is_connected())
 
         self.database_service.reconnect()
-
-        self.assertTrue(
-            self.database_service.is_connected()
-        )
+        self.assertTrue(self.database_service.is_connected())
 
     def test_multiple_database_files(self):
-        second_path = (
-            Path(self.temp_directory.name) / "second.db"
+        second_directory = Path(
+            self.create_temporary_directory("second_database")
         )
+        second_path = second_directory / "second.db"
 
         second_service = DatabaseService(second_path)
+        self.addCleanup(second_service.close)
         second_manager = DatabaseManager(second_service)
 
-        try:
-            self.database_manager.create_table(
-                "first_table",
-                ["id INTEGER PRIMARY KEY"]
-            )
+        self.database_manager.create_table(
+            "first_table",
+            ["id INTEGER PRIMARY KEY"]
+        )
+        second_manager.create_table(
+            "second_table",
+            ["id INTEGER PRIMARY KEY"]
+        )
 
-            second_manager.create_table(
-                "second_table",
-                ["id INTEGER PRIMARY KEY"]
-            )
-
-            self.assertTrue(
-                self.database_manager.table_exists("first_table")
-            )
-
-            self.assertFalse(
-                self.database_manager.table_exists("second_table")
-            )
-
-            self.assertTrue(
-                second_manager.table_exists("second_table")
-            )
-
-            self.assertFalse(
-                second_manager.table_exists("first_table")
-            )
-
-        finally:
-            second_service.close()
+        self.assertTrue(
+            self.database_manager.table_exists("first_table")
+        )
+        self.assertFalse(
+            self.database_manager.table_exists("second_table")
+        )
+        self.assertTrue(
+            second_manager.table_exists("second_table")
+        )
+        self.assertFalse(
+            second_manager.table_exists("first_table")
+        )
 
     # --------------------------------------------------
     # TABLE TESTS
@@ -110,7 +88,6 @@ class DatabaseTests(unittest.TestCase):
                 "name TEXT NOT NULL"
             ]
         )
-
         self.assertTrue(
             self.database_manager.table_exists("users")
         )
@@ -126,11 +103,9 @@ class DatabaseTests(unittest.TestCase):
                 "name TEXT"
             ]
         })
-
         self.assertTrue(
             self.database_manager.table_exists("users")
         )
-
         self.assertTrue(
             self.database_manager.table_exists("products")
         )
@@ -140,9 +115,7 @@ class DatabaseTests(unittest.TestCase):
             "users",
             ["id INTEGER PRIMARY KEY"]
         )
-
         self.database_manager.drop_table("users")
-
         self.assertFalse(
             self.database_manager.table_exists("users")
         )
@@ -152,16 +125,10 @@ class DatabaseTests(unittest.TestCase):
             "users": ["id INTEGER PRIMARY KEY"],
             "products": ["id INTEGER PRIMARY KEY"]
         })
-
-        self.database_manager.drop_tables([
-            "users",
-            "products"
-        ])
-
+        self.database_manager.drop_tables(["users", "products"])
         self.assertFalse(
             self.database_manager.table_exists("users")
         )
-
         self.assertFalse(
             self.database_manager.table_exists("products")
         )
@@ -174,13 +141,8 @@ class DatabaseTests(unittest.TestCase):
                 "name TEXT NOT NULL"
             ]
         )
-
         columns = self.database_manager.get_columns("users")
-
-        column_names = [
-            column["name"] for column in columns
-        ]
-
+        column_names = [column["name"] for column in columns]
         self.assertIn("id", column_names)
         self.assertIn("name", column_names)
 
@@ -189,13 +151,11 @@ class DatabaseTests(unittest.TestCase):
             "users",
             ["id INTEGER PRIMARY KEY"]
         )
-
         with self.assertRaises(DatabaseServiceError):
             self.database_manager.create_table(
                 "users",
                 ["id INTEGER PRIMARY KEY"]
             )
-
         self.assertTrue(
             self.database_manager.table_exists("users")
         )
@@ -219,17 +179,14 @@ class DatabaseTests(unittest.TestCase):
                 "name TEXT"
             ]
         )
-
         self.database_manager.execute(
             "INSERT INTO users (name) VALUES (?)",
             ("Nova",)
         )
-
         user = self.database_manager.fetch_one(
             "SELECT * FROM users WHERE name = ?",
             ("Nova",)
         )
-
         self.assertIsNotNone(user)
         self.assertEqual(user["name"], "Nova")
 
@@ -241,7 +198,6 @@ class DatabaseTests(unittest.TestCase):
                 "name TEXT"
             ]
         )
-
         self.database_manager.execute_many(
             "INSERT INTO users (name) VALUES (?)",
             [
@@ -250,11 +206,9 @@ class DatabaseTests(unittest.TestCase):
                 ("Charlie",)
             ]
         )
-
         users = self.database_manager.fetch_all(
             "SELECT * FROM users"
         )
-
         self.assertEqual(len(users), 3)
 
     def test_invalid_sql(self):
@@ -270,11 +224,8 @@ class DatabaseTests(unittest.TestCase):
     def test_foreign_key_enforcement(self):
         self.database_manager.create_table(
             "parents",
-            [
-                "id INTEGER PRIMARY KEY"
-            ]
+            ["id INTEGER PRIMARY KEY"]
         )
-
         self.database_manager.create_table(
             "children",
             [
@@ -282,17 +233,14 @@ class DatabaseTests(unittest.TestCase):
                 "parent_id INTEGER REFERENCES parents(id)"
             ]
         )
-
         with self.assertRaises(DatabaseQueryError):
             self.database_manager.execute(
                 "INSERT INTO children (parent_id) VALUES (?)",
                 (999,)
             )
-
         children = self.database_manager.fetch_all(
             "SELECT * FROM children"
         )
-
         self.assertEqual(len(children), 0)
 
     # --------------------------------------------------
@@ -307,7 +255,6 @@ class DatabaseTests(unittest.TestCase):
                 "name TEXT"
             ]
         )
-
         self.database_manager.execute_many(
             "INSERT INTO users (name) VALUES (?)",
             [
@@ -316,11 +263,9 @@ class DatabaseTests(unittest.TestCase):
                 ("Charlie",)
             ]
         )
-
         users = self.database_manager.fetch_all(
             "SELECT * FROM users"
         )
-
         self.assertEqual(len(users), 3)
 
     def test_execute_many_rollback_on_failure(self):
@@ -331,7 +276,6 @@ class DatabaseTests(unittest.TestCase):
                 "name TEXT UNIQUE"
             ]
         )
-
         with self.assertRaises(DatabaseQueryError):
             self.database_manager.execute_many(
                 "INSERT INTO users (name) VALUES (?)",
@@ -341,11 +285,9 @@ class DatabaseTests(unittest.TestCase):
                     ("Alice",)
                 ]
             )
-
         users = self.database_manager.fetch_all(
             "SELECT * FROM users"
         )
-
         self.assertEqual(len(users), 0)
 
     # --------------------------------------------------
@@ -360,20 +302,15 @@ class DatabaseTests(unittest.TestCase):
                 "name TEXT"
             ]
         )
-
         self.database_manager.begin_transaction()
-
         self.database_manager.execute(
             "INSERT INTO users (name) VALUES (?)",
             ("Nova",)
         )
-
         self.database_manager.rollback()
-
         users = self.database_manager.fetch_all(
             "SELECT * FROM users"
         )
-
         self.assertEqual(len(users), 0)
 
     def test_transaction_commit(self):
@@ -384,20 +321,15 @@ class DatabaseTests(unittest.TestCase):
                 "name TEXT"
             ]
         )
-
         self.database_manager.begin_transaction()
-
         self.database_manager.execute(
             "INSERT INTO users (name) VALUES (?)",
             ("Nova",)
         )
-
         self.database_manager.commit()
-
         users = self.database_manager.fetch_all(
             "SELECT * FROM users"
         )
-
         self.assertEqual(len(users), 1)
 
     def test_transaction_rollback_after_failed_query(self):
@@ -408,46 +340,22 @@ class DatabaseTests(unittest.TestCase):
                 "name TEXT UNIQUE"
             ]
         )
-
         self.database_manager.begin_transaction()
-
         self.database_manager.execute(
             "INSERT INTO users (name) VALUES (?)",
             ("Alice",)
         )
-
         with self.assertRaises(DatabaseQueryError):
             self.database_manager.execute(
                 "INSERT INTO users (name) VALUES (?)",
                 ("Alice",)
             )
-
         self.database_manager.rollback()
-
         users = self.database_manager.fetch_all(
             "SELECT * FROM users"
         )
-
         self.assertEqual(len(users), 0)
-
-    # --------------------------------------------------
-    # TEST RUNNER
-    # --------------------------------------------------
-
-    @staticmethod
-    def run_tests():
-        """Run the complete DatabaseService test suite."""
-
-        suite = unittest.TestLoader().loadTestsFromTestCase(
-            DatabaseTests
-        )
-
-        result = unittest.TextTestRunner(
-            verbosity=2
-        ).run(suite)
-
-        return result.wasSuccessful()
 
 
 if __name__ == "__main__":
-    DatabaseTests.run_tests()
+    unittest.main(verbosity=2)
