@@ -1,4 +1,3 @@
-
 import fnmatch
 import importlib
 import os
@@ -19,6 +18,7 @@ class TestDiscovery:
 
         self.discovered_files = []
         self.discovered_modules = []
+        self.discovery_errors = []
 
     def discover_files(self):
         """Find all matching test files."""
@@ -52,6 +52,8 @@ class TestDiscovery:
         return list(self.discovered_files)
 
     def _module_name(self, test_file):
+        """Convert a test file path into its Python module name."""
+
         relative_path = test_file.relative_to(
             self.configuration.project_root
         )
@@ -70,28 +72,49 @@ class TestDiscovery:
         try:
             module_name = self._module_name(test_file)
 
-            if str(self.configuration.project_root) not in sys.path:
-                sys.path.insert(
-                    0,
-                    str(self.configuration.project_root)
-                )
+            project_root = str(
+                self.configuration.project_root
+            )
+
+            if project_root not in sys.path:
+                sys.path.insert(0, project_root)
 
             return importlib.import_module(module_name)
 
         except Exception as exc:
             raise TestDiscoveryError(
-                f"Could not import test module '{test_file}'."
+                f"Could not import test module '{test_file}': {exc}"
             ) from exc
 
     def discover(self):
-        """Discover and import all test modules."""
+        """
+        Discover and import all test modules.
+
+        Import failures are recorded individually. They do not prevent
+        other test modules from being discovered and imported.
+        """
 
         modules = []
 
+        self.discovery_errors.clear()
+        self.discovered_modules.clear()
+
         for test_file in self.discover_files():
-            module = self.import_module(test_file)
-            modules.append(module)
+            try:
+                module = self.import_module(test_file)
+                modules.append(module)
+
+            except Exception as exc:
+                self.discovery_errors.append({
+                    "file": str(test_file),
+                    "exception": exc
+                })
 
         self.discovered_modules = modules
 
         return list(modules)
+
+    def get_discovery_errors(self):
+        """Return all test-module import failures."""
+
+        return list(self.discovery_errors)

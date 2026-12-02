@@ -1,4 +1,3 @@
-
 import io
 import sqlite3
 import tempfile
@@ -16,6 +15,7 @@ from .execution.TestDiscovery import TestDiscovery
 from .execution.TestRunner import TestRunner
 from .reporting.TestReporter import TestReporter
 from .exceptions.TestExceptions import (
+    TestConfigurationError,
     TemporaryDatabaseError,
     TestEnvironmentError,
     TestDiscoveryError
@@ -291,13 +291,13 @@ class TestConfigurationTests(TestCase):
         )
 
     def test_invalid_root_rejected(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TestConfigurationError):
             TestConfiguration(
                 project_root=self.environment.root_path / "missing"
             )
 
     def test_invalid_verbosity_rejected(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TestConfigurationError):
             TestConfiguration(verbosity=5)
 
     def test_default_exclusions(self):
@@ -307,7 +307,6 @@ class TestConfigurationTests(TestCase):
             "__pycache__",
             configuration.excluded_directories
         )
-
 
 
 class TestDiscoveryTests(TestCase):
@@ -400,7 +399,6 @@ class TestDiscoveryTests(TestCase):
             modules[0].__name__,
             "discovery_fixture.FixtureTests"
         )
-
 
 
 class TestReporterTests(TestCase):

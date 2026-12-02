@@ -1,4 +1,3 @@
-
 import unittest
 import tempfile
 import uuid
@@ -269,9 +268,22 @@ class AuthorizationTests(unittest.TestCase):
             )
         )
 
+        reverse_permission = "documents.write"
+
+        self.manager.create_permission(
+            reverse_permission,
+            "Write documents"
+        )
+
+        self.manager.grant_to_identity(
+            self.alice,
+            reverse_permission
+        )
+
         self.assertFalse(
             self.manager.check_permission(
-                self.bob, self.permission
+                self.bob,
+                reverse_permission
             )
         )
 

@@ -1,4 +1,3 @@
-
 import os
 import tempfile
 import unittest
@@ -15,8 +14,10 @@ from services.core_infrastructure.account_management.AccountExceptions import (
     DuplicateAccountError
 )
 
-from services.core_infrastructure.database_service.DatabaseService import DatabaseService
-from services.core_infrastructure.database_service.DatabaseManager import DatabaseManager
+from services.universal_data_management.database_service import (
+    DatabaseService,
+    DatabaseManager
+)
 
 from services.core_infrastructure.identity_management.IdentityService import IdentityService
 
