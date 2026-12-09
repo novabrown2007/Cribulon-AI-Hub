@@ -1,5 +1,5 @@
 
-from services.universal_data_management import (
+from services.universal_data_management.database_service import (
     DatabaseService,
     DatabaseManager,
     DatabaseCLI
@@ -10,7 +10,7 @@ from services.platform_operations.scheduler import (
     SchedulingCLI
 )
 
-from services.notification_service import (
+from services.platform_operations.notification_delivery import (
     NotificationService,
     NotificationCLI
 )
